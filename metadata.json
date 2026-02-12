@@ -1,0 +1,5 @@
+{
+  "name": "Ether-Hands WebXR Theremin",
+  "description": "An immersive WebXR application that simulates a traditional Theremin, allowing users to sculpt sound in 3D space using their hands with real-time audio visualization.",
+  "requestFramePermissions": []
+}
