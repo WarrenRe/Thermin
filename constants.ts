@@ -1,15 +1,43 @@
+import { ScaleMode, Waveform } from './types';
 
-export const NOTE_COLORS: { [key: string]: string } = {
-    "C": "#ff0000", "C#": "#ff4400", "D": "#ff8800", "D#": "#ffcc00",
-    "E": "#ffff00", "F": "#00ff00", "F#": "#00ff88", "G": "#0000ff",
-    "G#": "#4b0082", "A": "#8a2be2", "A#": "#9400d3", "B": "#ff00ff"
+export const NOTE_COLORS: Record<string, string> = {
+  C: '#ff4d6d',
+  'C#': '#ff7547',
+  D: '#ffa62b',
+  'D#': '#ffd166',
+  E: '#e9ff70',
+  F: '#38f29c',
+  'F#': '#22d3ee',
+  G: '#38bdf8',
+  'G#': '#6366f1',
+  A: '#a855f7',
+  'A#': '#d946ef',
+  B: '#f472b6',
 };
 
-export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-export const TEXTURES = {
-    chassis: 'https://raw.githack.com/WarrenRe/Model/b01f68dadf8df853729381f468d8cf13e8c8eefc/urbz__woodgrain_texture.jpg',
-    metallic: 'https://raw.githack.com/WarrenRe/Model/b01f68dadf8df853729381f468d8cf13e8c8eefc/pole_metallic.jpg',
-    housing: 'https://raw.githack.com/WarrenRe/Model/b01f68dadf8df853729381f468d8cf13e8c8eefc/urbz__metallic_shiny_black_stained_texture.jpg',
-    effectsPanel: 'https://raw.githack.com/WarrenRe/Model/c9f11eb8dae1a3b1fa2dd79c289b065b7191fb66/urbz__a_shiny_scuffed_red_metallic023.jpg',
-};
+// Musical 4-octave theremin range: C2 (65.41 Hz) -> C6 (1046.50 Hz)
+export const MIN_FREQ = 65.41;
+export const MAX_FREQ = 1046.5;
+
+export const WAVEFORM_OPTIONS: { id: Waveform; label: string }[] = [
+  { id: Waveform.CLASSIC, label: 'Classic' },
+  { id: Waveform.ETHER, label: 'Ether' },
+  { id: Waveform.ANALOG, label: 'Analog' },
+  { id: Waveform.PULSE, label: 'Pulse' },
+];
+
+export const SCALE_OPTIONS: { id: ScaleMode; label: string; semitones: number[] | null }[] = [
+  { id: 'free', label: 'Free (Classic)', semitones: null },
+  { id: 'pentatonic', label: 'A Minor Pentatonic', semitones: [0, 2, 4, 7, 9] }, // A C D E G (C-based: 0,2,4,7,9 = C D E G A)
+  { id: 'major', label: 'C Major', semitones: [0, 2, 4, 5, 7, 9, 11] },
+  { id: 'dorian', label: 'D Dorian', semitones: [0, 2, 4, 5, 7, 9, 10] },
+  { id: 'chromatic', label: 'Chromatic', semitones: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+];
+
+// Active capacitive sensing ranges (in meters)
+export const PITCH_MIN_DIST_M = 0.04;
+export const PITCH_MAX_DIST_M = 0.65;
+export const VOLUME_MIN_DIST_M = 0.05;
+export const VOLUME_MAX_DIST_M = 0.45;
