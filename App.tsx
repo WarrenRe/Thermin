@@ -47,6 +47,8 @@ export default function App(): React.ReactElement {
   const [desktopHoverMode, setDesktopHoverMode] = useState(false);
   const [rackOpen, setRackOpen] = useState(false);
   const [recenterNonce, setRecenterNonce] = useState(0);
+  const [heightNudge, setHeightNudge] = useState({ nonce: 0, delta: 0 });
+  const [distanceNudge, setDistanceNudge] = useState({ nonce: 0, delta: 0 });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [telemetry, setTelemetry] = useState<ThereminTelemetry>(INITIAL_TELEMETRY);
   const [xrError, setXrError] = useState<string | null>(null);
@@ -128,6 +130,14 @@ export default function App(): React.ReactElement {
         setCalmMotion((prev) => !prev);
       } else if (key === 'c') {
         setRecenterNonce((n) => n + 1);
+      } else if (key === '[') {
+        setHeightNudge((prev) => ({ nonce: prev.nonce + 1, delta: -0.08 }));
+      } else if (key === ']') {
+        setHeightNudge((prev) => ({ nonce: prev.nonce + 1, delta: 0.08 }));
+      } else if (key === '-') {
+        setDistanceNudge((prev) => ({ nonce: prev.nonce + 1, delta: -0.08 }));
+      } else if (key === '=') {
+        setDistanceNudge((prev) => ({ nonce: prev.nonce + 1, delta: 0.08 }));
       } else if (key === 'k') {
         setRackOpen((prev) => !prev);
       } else if (key === 'f') {
@@ -161,6 +171,8 @@ export default function App(): React.ReactElement {
               calmMotion={calmMotion}
               desktopHoverMode={desktopHoverMode}
               recenterNonce={recenterNonce}
+              heightNudge={heightNudge}
+              distanceNudge={distanceNudge}
               onTelemetry={setTelemetry}
             />
           </Suspense>
@@ -288,6 +300,24 @@ export default function App(): React.ReactElement {
                 title="Calm lighting & steady visuals (R)"
               >
                 Calm
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeightNudge((prev) => ({ nonce: prev.nonce + 1, delta: -0.08 }))}
+                className="pill-btn !min-h-[30px] !px-2 !text-[10px]"
+                title="Lower Theremin height ([)"
+                aria-label="Lower Theremin height"
+              >
+                ▼
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeightNudge((prev) => ({ nonce: prev.nonce + 1, delta: 0.08 }))}
+                className="pill-btn !min-h-[30px] !px-2 !text-[10px]"
+                title="Raise Theremin height (])"
+                aria-label="Raise Theremin height"
+              >
+                ▲
               </button>
               <button
                 type="button"
@@ -489,7 +519,7 @@ export default function App(): React.ReactElement {
               </div>
 
               <p className="text-[10px] text-slate-400 leading-relaxed border-t border-slate-700/60 pt-2">
-                XR: Right hand near vertical rod = Pitch; lift left hand over loop = Volume. Desktop/Touch: Hold &amp; drag (X = Pitch, Y = Volume). Keys: Space = Sound, 1-4 = Timbre, S = Scale, O = Aura AR, R = Calm, C = Center.
+                XR: Auto-centers on launch (seated or standing). Press B/Y or Thumbstick Click to recenter, Left Stick for Height, Right Stick for Distance/Angle, A/X for Sound, or tap the 3D bar under the deck. Keys: Space = Sound, C = Center, [ / ] = Height, - / = = Distance.
               </p>
             </aside>
           )}

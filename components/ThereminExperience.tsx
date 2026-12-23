@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, useEffect, useState } from 'react';
+import React, { useRef, useMemo, useEffect, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { ThereminAudioEngine } from '../hooks/useThereminAudio';
@@ -19,6 +19,8 @@ interface ThereminSceneProps {
   calmMotion: boolean;
   desktopHoverMode: boolean;
   recenterNonce: number;
+  heightNudge: { nonce: number; delta: number };
+  distanceNudge: { nonce: number; delta: number };
   onTelemetry: (t: ThereminTelemetry) => void;
 }
 
@@ -65,6 +67,8 @@ export const ThereminScene: React.FC<ThereminSceneProps> = ({
   calmMotion,
   desktopHoverMode,
   recenterNonce,
+  heightNudge,
+  distanceNudge,
   onTelemetry,
 }) => {
   const { gl } = useThree();
@@ -107,6 +111,12 @@ export const ThereminScene: React.FC<ThereminSceneProps> = ({
   const lastTelemetryPushRef = useRef(0);
   const [displayNote, setDisplayNote] = useState('--');
   const [displayFreq, setDisplayFreq] = useState('--- Hz');
+  const [showStand, setShowStand] = useState(true);
+
+  // XR session auto-centering & controller button edge-trigger tracking
+  const wasPresentingRef = useRef(false);
+  const autoCenterCountdownRef = useRef(-1);
+  const prevButtonsRef = useRef({ recenter: false, mute: false });
 
   // Desktop / Touch pointer tracking state
   const pointerDownRef = useRef(false);
@@ -145,31 +155,89 @@ export const ThereminScene: React.FC<ThereminSceneProps> = ({
     };
   }, [gl]);
 
-  // Recenter instrument ergonomically in front of player in XR (1.02m height, 0.58m forward)
+  // Recenter & adjust instrument ergonomically for both seated & standing VR/AR (works in local & local-floor spaces!)
   const cameraRef = useThree((s) => s.camera);
-  useEffect(() => {
-    if (!instrumentGroupRef.current || recenterNonce === 0) return;
+
+  const getActivePose = useCallback(() => {
+    const camPos = new THREE.Vector3();
+    const camDir = new THREE.Vector3(0, 0, -1);
     if (gl.xr.isPresenting) {
       const xrCam = gl.xr.getCamera();
-      const camPos = new THREE.Vector3();
-      const camDir = new THREE.Vector3(0, 0, -1);
       xrCam.getWorldPosition(camPos);
-      camDir.applyQuaternion(xrCam.quaternion);
-      camDir.y = 0;
-      if (camDir.lengthSq() < 0.001) camDir.set(0, 0, -1);
-      camDir.normalize();
+      xrCam.getWorldDirection(camDir);
+    } else {
+      cameraRef.getWorldPosition(camPos);
+      cameraRef.getWorldDirection(camDir);
+    }
+    camDir.y = 0;
+    if (camDir.lengthSq() < 0.0001) camDir.set(0, 0, -1);
+    camDir.normalize();
+    return { camPos, camDir };
+  }, [gl, cameraRef]);
 
-      const targetPos = camPos.clone().addScaledVector(camDir, 0.58);
-      targetPos.y = Math.max(0.75, camPos.y - 0.42);
+  const recenterInstrument = useCallback(() => {
+    if (!instrumentGroupRef.current) return;
+    if (gl.xr.isPresenting) {
+      const { camPos, camDir } = getActivePose();
+      // Place at relaxed seated/standing chest-lap height (42cm below live eyes, 56cm forward — zero floor clamp!)
+      const targetPos = camPos.clone().addScaledVector(camDir, 0.56);
+      targetPos.y = camPos.y - 0.42;
       instrumentGroupRef.current.position.copy(targetPos);
       instrumentGroupRef.current.lookAt(camPos.x, targetPos.y, camPos.z);
+      setShowStand(targetPos.y >= 0.65);
     } else {
       instrumentGroupRef.current.position.set(0, 0.98, -0.58);
       instrumentGroupRef.current.rotation.set(0, 0, 0);
       cameraRef.position.set(0, 1.38, 0.48);
       cameraRef.lookAt(0, 1.06, -0.58);
+      setShowStand(true);
     }
-  }, [recenterNonce, gl, cameraRef]);
+  }, [gl, cameraRef, getActivePose]);
+
+  const adjustInstrumentHeight = useCallback(
+    (deltaMeters: number) => {
+      if (!instrumentGroupRef.current) return;
+      const { camPos } = getActivePose();
+      const nextY = THREE.MathUtils.clamp(
+        instrumentGroupRef.current.position.y + deltaMeters,
+        camPos.y - 0.95,
+        camPos.y + 0.35
+      );
+      instrumentGroupRef.current.position.y = nextY;
+      setShowStand(!gl.xr.isPresenting || nextY >= 0.65);
+    },
+    [gl, getActivePose]
+  );
+
+  const adjustInstrumentDistance = useCallback(
+    (deltaMeters: number) => {
+      if (!instrumentGroupRef.current) return;
+      const { camPos, camDir } = getActivePose();
+      const offset = instrumentGroupRef.current.position.clone().sub(camPos);
+      offset.y = 0;
+      const currentDist = offset.length();
+      const dir = currentDist > 0.05 ? offset.normalize() : camDir;
+      const nextDist = THREE.MathUtils.clamp(currentDist + deltaMeters, 0.34, 1.25);
+      instrumentGroupRef.current.position.x = camPos.x + dir.x * nextDist;
+      instrumentGroupRef.current.position.z = camPos.z + dir.z * nextDist;
+    },
+    [getActivePose]
+  );
+
+  useEffect(() => {
+    if (recenterNonce === 0) return;
+    recenterInstrument();
+  }, [recenterNonce, recenterInstrument]);
+
+  useEffect(() => {
+    if (heightNudge.nonce === 0) return;
+    adjustInstrumentHeight(heightNudge.delta);
+  }, [heightNudge, adjustInstrumentHeight]);
+
+  useEffect(() => {
+    if (distanceNudge.nonce === 0) return;
+    adjustInstrumentDistance(distanceNudge.delta);
+  }, [distanceNudge, adjustInstrumentDistance]);
 
   // Reusable scratch vectors (zero GC allocations per frame)
   const pitchWorldVec = useMemo(() => new THREE.Vector3(), []);
@@ -195,13 +263,41 @@ export const ThereminScene: React.FC<ThereminSceneProps> = ({
     posAttr.needsUpdate = true;
   };
 
-  useFrame((state, _delta, xrFrame) => {
+  useFrame((state, delta, xrFrame) => {
     const t = state.clock.getElapsedTime();
+    const dt = Math.min(delta, 0.05);
+
+    const isPresenting = state.gl.xr.isPresenting;
+
+    // Auto-recenter cleanly to the user's real seated/standing head height right after entering XR
+    if (isPresenting && !wasPresentingRef.current) {
+      wasPresentingRef.current = true;
+      autoCenterCountdownRef.current = 8; // wait ~8 XR frames for Quest head pose to settle
+    } else if (!isPresenting && wasPresentingRef.current) {
+      wasPresentingRef.current = false;
+      autoCenterCountdownRef.current = -1;
+      recenterInstrument();
+    }
+
+    if (isPresenting && autoCenterCountdownRef.current >= 0) {
+      autoCenterCountdownRef.current -= 1;
+      if (autoCenterCountdownRef.current === 0) {
+        recenterInstrument();
+      }
+    }
 
     // Smoothly frame instrument on desktop/mobile (never touch camera in XR!)
-    if (!state.gl.xr.isPresenting) {
+    if (!isPresenting) {
       state.camera.position.lerp(defaultCamPos, 0.06);
-      state.camera.lookAt(0, 1.12, -0.58);
+      if (instrumentGroupRef.current) {
+        state.camera.lookAt(
+          instrumentGroupRef.current.position.x,
+          instrumentGroupRef.current.position.y + 0.14,
+          instrumentGroupRef.current.position.z
+        );
+      } else {
+        state.camera.lookAt(0, 1.12, -0.58);
+      }
     }
 
     if (!pitchAntennaRef.current || !volumeAntennaRef.current) return;
@@ -216,17 +312,47 @@ export const ThereminScene: React.FC<ThereminSceneProps> = ({
     let showRightBeam = false;
     let showLeftBeam = false;
 
-    const isPresenting = state.gl.xr.isPresenting;
-
     if (isPresenting && xrFrame) {
       const session = state.gl.xr.getSession();
       const refSpace = state.gl.xr.getReferenceSpace();
       let hasRight = false;
       let hasLeft = false;
       let anyHand = false;
+      let recenterPressed = false;
+      let mutePressed = false;
 
       if (session && refSpace) {
         for (const source of session.inputSources) {
+          // Read XR controller buttons & thumbsticks for effortless in-VR adjustment (Quest 3 xr-standard)
+          const gp = source.gamepad;
+          if (gp && instrumentGroupRef.current) {
+            const stickX = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] || 0);
+            const stickY = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] || 0);
+            const deadzone = 0.2;
+
+            if (source.handedness === 'left') {
+              if (Math.abs(stickY) > deadzone) {
+                adjustInstrumentHeight(-stickY * 0.48 * dt);
+              }
+            } else if (source.handedness === 'right') {
+              if (Math.abs(stickY) > deadzone) {
+                adjustInstrumentDistance(-stickY * 0.55 * dt);
+              }
+              if (Math.abs(stickX) > deadzone) {
+                instrumentGroupRef.current.rotation.y -= stickX * 1.15 * dt;
+              }
+            }
+
+            // B / Y (buttons[5]) or Thumbstick Click (buttons[3]) -> Instant Recenter
+            if (gp.buttons[5]?.pressed || gp.buttons[3]?.pressed) {
+              recenterPressed = true;
+            }
+            // A / X (buttons[4]) -> Toggle Sound ON/OFF
+            if (gp.buttons[4]?.pressed) {
+              mutePressed = true;
+            }
+          }
+
           const res = getInputSourceWorldPos(source, xrFrame, refSpace, tmpPosVec);
           if (!res.found) continue;
           if (res.isHand) anyHand = true;
@@ -244,6 +370,16 @@ export const ThereminScene: React.FC<ThereminSceneProps> = ({
           }
         }
       }
+
+      if (recenterPressed && !prevButtonsRef.current.recenter) {
+        recenterInstrument();
+      }
+      prevButtonsRef.current.recenter = recenterPressed;
+
+      if (mutePressed && !prevButtonsRef.current.mute) {
+        audio.toggleMute();
+      }
+      prevButtonsRef.current.mute = mutePressed;
 
       inputMode = anyHand ? 'xr-hands' : 'xr-controllers';
 
@@ -418,6 +554,10 @@ export const ThereminScene: React.FC<ThereminSceneProps> = ({
           noteColorRef={noteColorRef}
           calmMotion={calmMotion}
           opticalAr={opticalAr}
+          showStand={showStand}
+          onRecenter={recenterInstrument}
+          onAdjustHeight={adjustInstrumentHeight}
+          onAdjustDistance={adjustInstrumentDistance}
         />
 
         <WaveformVisualizer

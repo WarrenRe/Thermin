@@ -21,6 +21,10 @@ interface ThereminModelProps {
   noteColorRef: React.MutableRefObject<string>;
   calmMotion: boolean;
   opticalAr: boolean;
+  showStand?: boolean;
+  onRecenter: () => void;
+  onAdjustHeight: (deltaMeters: number) => void;
+  onAdjustDistance: (deltaMeters: number) => void;
 }
 
 function createWalnutTexture(): THREE.CanvasTexture {
@@ -90,6 +94,10 @@ export const ThereminModel: React.FC<ThereminModelProps> = ({
   noteColorRef,
   calmMotion,
   opticalAr,
+  showStand = true,
+  onRecenter,
+  onAdjustHeight,
+  onAdjustDistance,
 }) => {
   const { walnutTex, brushedTex } = useMemo(() => ({
     walnutTex: createWalnutTexture(),
@@ -173,8 +181,8 @@ export const ThereminModel: React.FC<ThereminModelProps> = ({
         <meshBasicMaterial color={isMuted ? '#475569' : '#22d3ee'} />
       </mesh>
 
-      {/* Center Stand Pedestal (hidden in Optical AR so instrument floats cleanly in mid-air) */}
-      {!opticalAr && (
+      {/* Center Stand Pedestal (hidden in Optical AR or seated low/local-space heights so it never clips) */}
+      {!opticalAr && showStand && (
         <group position={[0, -0.46, 0]}>
           <mesh castShadow>
             <cylinderGeometry args={[0.022, 0.028, 0.82, 24]} />
@@ -186,6 +194,61 @@ export const ThereminModel: React.FC<ThereminModelProps> = ({
           </mesh>
         </group>
       )}
+
+      {/* Ergonomic 3D Positioning Orbiter Bar (Hand-Tracking, VR Ray & Desktop Clickable) */}
+      <group position={[0, -0.095, 0.145]} rotation={[-0.45, 0, 0]}>
+        {!opticalAr && (
+          <mesh position={[0, 0, -0.008]}>
+            <boxGeometry args={[0.58, 0.062, 0.008]} />
+            <meshStandardMaterial color="#0b101d" metalness={0.5} roughness={0.4} transparent opacity={0.88} />
+          </mesh>
+        )}
+
+        {[
+          { label: '▼ DOWN', x: -0.225, color: '#0f172a', accent: '#38bdf8', onClick: () => onAdjustHeight(-0.08) },
+          { label: '▲ UP', x: -0.115, color: '#0f172a', accent: '#38bdf8', onClick: () => onAdjustHeight(0.08) },
+          { label: '◎ CENTER', x: 0.0, color: '#155e75', accent: '#22d3ee', onClick: onRecenter, primary: true },
+          { label: 'NEAR', x: 0.115, color: '#0f172a', accent: '#a855f7', onClick: () => onAdjustDistance(-0.08) },
+          { label: 'FAR', x: 0.225, color: '#0f172a', accent: '#a855f7', onClick: () => onAdjustDistance(0.08) },
+        ].map((btn) => (
+          <group key={btn.label} position={[btn.x, 0, 0.004]}>
+            <mesh
+              onClick={(e) => {
+                e.stopPropagation();
+                btn.onClick();
+              }}
+            >
+              <boxGeometry args={[btn.primary ? 0.112 : 0.098, 0.048, 0.014]} />
+              <meshStandardMaterial
+                color={btn.color}
+                emissive={btn.accent}
+                emissiveIntensity={btn.primary ? 0.65 : 0.22}
+                metalness={0.5}
+                roughness={0.28}
+              />
+            </mesh>
+            <Text
+              position={[0, 0, 0.01]}
+              fontSize={0.0145}
+              color="#ffffff"
+              anchorX="center"
+              anchorY="middle"
+            >
+              {btn.label}
+            </Text>
+          </group>
+        ))}
+
+        <Text
+          position={[0, -0.044, 0.006]}
+          fontSize={0.012}
+          color="#94a3b8"
+          anchorX="center"
+          anchorY="middle"
+        >
+          VR: B/Y CENTER · L-STICK HEIGHT · R-STICK DISTANCE
+        </Text>
+      </group>
 
       {/* Angled Brushed-Aluminum Top Control Deck (Tilted toward Player for Easy XR & Desktop Reading) */}
       <group position={[0, 0.06, 0.01]} rotation={[-1.18, 0, 0]}>
