@@ -524,7 +524,7 @@ export const ThereminModel: React.FC<ThereminModelProps> = ({
           <meshBasicMaterial color="#a855f7" transparent opacity={0.2} side={THREE.DoubleSide} />
         </mesh>
 
-        <Text position={[0, -0.08, 0.05]} fontSize={0.022} color="#22d3ee" anchorX="center" anchorY="middle">
+        <Text position={[0, 0.56, 0]} fontSize={0.024} color="#22d3ee" anchorX="center" anchorY="middle">
           PITCH
         </Text>
       </group>
