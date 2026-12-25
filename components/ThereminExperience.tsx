@@ -523,10 +523,12 @@ export const ThereminScene: React.FC<ThereminSceneProps> = ({
       <color attach="background" args={[opticalAr ? '#000000' : '#050711']} />
       {!opticalAr && <fog attach="fog" args={['#050711', 2.5, 14]} />}
 
-      {/* Studio 3-Point + Rim Lighting */}
-      <ambientLight intensity={opticalAr ? 1.15 : 0.65} color="#f1f5f9" />
-      <directionalLight position={[1.5, 3.2, 2.2]} intensity={1.8} color="#fff7ed" castShadow />
-      <pointLight position={[-2, 2.4, -1]} intensity={3.2} color="#38bdf8" />
+      {/* Studio 3-Point + Hemisphere Fill Lighting (prevents crushed dark shadows on control deck & knobs) */}
+      <hemisphereLight args={['#fff8ee', '#64748b', opticalAr ? 1.35 : 0.95]} />
+      <ambientLight intensity={opticalAr ? 1.0 : 0.55} color="#f8fafc" />
+      <directionalLight position={[1.5, 3.2, 2.4]} intensity={1.7} color="#fff7ed" castShadow />
+      <directionalLight position={[-1.4, 1.8, 2.0]} intensity={0.75} color="#e0f2fe" />
+      <pointLight position={[-2, 2.4, -1]} intensity={2.6} color="#38bdf8" />
       <spotLight
         ref={accentLightRef}
         position={[0.4, 2.8, 1.8]}
